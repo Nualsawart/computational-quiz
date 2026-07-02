@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>หน้าจอกดตอบสำหรับนักเรียน (Supabase Connected)</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Sarabun', sans-serif; margin: 0; padding: 0; }
+        body { background: #F3F4F6; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .card { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); width: 100%; max-width: 450px; text-align: center; }
+        .input-box { width: 100%; padding: 12px; font-size: 16px; margin: 10px 0; border: 1px solid #D1D5DB; border-radius: 8px; }
+        .btn { background: #4F46E5; color: white; padding: 12px; font-size: 16px; border: none; border-radius: 8px; width: 100%; cursor: pointer; font-weight: bold; }
+        .pad-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; }
+        .btn-ans { padding: 35px 20px; font-size: 26px; font-weight: bold; color: white; border: none; border-radius: 12px; cursor: pointer; }
+        .btn-a { background: #3B82F6; } .btn-b { background: #10B981; } .btn-c { background: #F59E0B; } .btn-d { background: #EF4444; }
+        .btn-ans:disabled { background: #94A3B8; cursor: not-allowed; opacity: 0.6; }
+        .status { margin-top: 15px; font-weight: bold; padding: 8px; border-radius: 20px; background: #E5E7EB; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <div id="loginArea">
+            <h2 style="margin-bottom: 10px;">🎮 เข้าร่วมตอบคำถาม</h2>
+            <input type="text" id="stuName" class="input-box" placeholder="พิมพ์ชื่อเล่น หรือ เลขที่">
+            <select id="stuGroup" class="input-box">
+                <option value="">-- เลือกกลุ่มของตัวเอง --</option>
+                <option value="1">กลุ่มที่ 1</option>
+                <option value="2">กลุ่มที่ 2</option>
+                <option value="3">กลุ่มที่ 3</option>
+                <option value="4">กลุ่มที่ 4</option>
+            </select>
+            <button class="btn" onclick="joinGame()">เข้าสู่ห้องเรียน</button>
+        </div>
+
+        <div id="gameArea" style="display: none;">
+            <h3 id="displayInfo">นักเรียนกลุ่มที่ X</h3>
+            <div class="status" id="statusBadge">รอคุณครูเปิดข้อคำถาม...</div>
+            
+            <div class="pad-grid">
+                <button class="btn-ans btn-a" onclick="pressAnswer('A')">A</button>
+                <button class="btn-ans btn-b" onclick="pressAnswer('B')">B</button>
+                <button class="btn-ans btn-c" onclick="pressAnswer('C')">C</button>
+                <button class="btn-ans btn-d" onclick="pressAnswer('D')">D</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🔹 เชื่อมต่อกับ Supabase ของคุณครูเรียบร้อยครับ
+        const SUPABASE_URL = "https://supabase.co";
+        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4c3hmbHBlZWd6cmJjb2JjdWdmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwMDQ4NDUsImV4cCI6MjA5ODU4MDg0NX0.whgD-rWFhOVLvJDI2jO4X_M-UeT_hek1Z6HWz-2XhQ8";
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let playerId = "player_" + Math.random().toString(36).substr(2, 9);
+        let currentQ = -1;
+        let roomState = "answering";
+        let myName = "";
+        let myGroup = "";
+
+        const channel = supabase.channel('quiz-room', { config: { broadcast: { self: true } } });
+
+        channel
+        .on('broadcast', { event: 'room-state-change' }, ({ payload }) => {
+            roomState = payload.state;
+            
+            if (payload.questionIndex !== currentQ) {
+                currentQ = payload.questionIndex;
+                document.getElementById("statusBadge").innerText = `คำถามข้อที่ ${currentQ + 1} เปิดแล้ว! กดตอบเลย`;
+                document.getElementById("statusBadge").style.background = "#DBEAFE";
+                document.getElementById("statusBadge").style.color = "#1E40AF";
+                toggleButtons(true);
+            }
+
+            if (roomState === "revealed") {
+                document.getElementById("statusBadge").innerText = "หมดเวลาส่งคำตอบข้อนี้แล้ว";
+                document.getElementById("statusBadge").style.background = "#FEE2E2";
+                document.getElementById("statusBadge").style.color = "#991B1B";
+                toggleButtons(false);
+            }
+        })
+        .subscribe();
+
+        function joinGame() {
+            myName = document.getElementById("stuName").value.trim();
+            myGroup = document.getElementById("stuGroup").value;
+
+            if (!myName || !myGroup) { alert("กรุณากรอกชื่อและเลือกกลุ่มให้ถูกต้องครับ!"); return; }
+
+            document.getElementById("loginArea").style.display = "none";
+            document.getElementById("gameArea").style.display = "block";
+            document.getElementById("displayInfo").innerText = `คุณ: ${myName} (กลุ่มที่ ${myGroup})`;
+
+            setInterval(() => {
+                channel.send({
+                    type: 'broadcast',
+                    event: 'student-join',
+                    payload: { id: playerId, name: myName, group: myGroup }
+                });
+            }, 2000);
+        }
+
+        function pressAnswer(letter) {
+            if (roomState !== "answering") return;
+            
+            channel.send({
+                type: 'broadcast',
+                event: 'student-answer',
+                payload: { id: playerId, answer: letter }
+            });
+
+            document.getElementById("statusBadge").innerText = `คุณเลือกตอบข้อ: ${letter} แล้ว (รอเฉลย)`;
+            document.getElementById("statusBadge").style.background = "#D1FAE5";
+            document.getElementById("statusBadge").style.color = "#065F46";
+            toggleButtons(false);
+        }
+
+        function toggleButtons(enable) {
+            let buttons = document.querySelectorAll(".btn-ans");
+            buttons.forEach(b => b.disabled = !enable);
+        }
+    </script>
+</body>
+</html>

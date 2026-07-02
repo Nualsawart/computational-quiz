@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>หน้าจอควบคุมสำหรับคุณครู (Host - Supabase Connected)</title>
+    <script src="https://jsdelivr.net"></script>
+    <script src="https://cloudflare.com"></script>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        :root { --primary: #4F46E5; --success: #10B981; --danger: #EF4444; --dark: #1E293B; --bg: #F8FAFC; }
+        * { box-sizing: border-box; font-family: 'Sarabun', system-ui, sans-serif; margin:0; padding:0; }
+        body { background: var(--bg); color: var(--dark); padding: 30px; }
+        .grid-layout { display: grid; grid-template-columns: 2.5fr 1fr; gap: 30px; max-width: 1400px; margin: 0 auto; }
+        .panel { background: white; padding: 35px; border-radius: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); min-height: 85vh; display: flex; flex-direction: column; justify-content: space-between; }
+        .q-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .timer-box { font-size: 26px; font-weight: bold; background: #ECEFfe; color: var(--primary); padding: 10px 20px; border-radius: 30px; }
+        .timer-urgent { background: #FEE2E2; color: var(--danger); animation: blink 0.8s infinite alternate; }
+        @keyframes blink { 0% { opacity: 1; } 100% { opacity: 0.5; } }
+        .question-text { font-size: 28px; font-weight: bold; margin-bottom: 25px; line-height: 1.4; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .opt-card { background: #F1F5F9; padding: 25px; border-radius: 12px; font-size: 22px; font-weight: bold; border: 4px solid transparent; }
+        .opt-card.correct { background: #D1FAE5; border-color: var(--success); color: #065F46; }
+        .team-scores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-top: 25px; }
+        .team-card { background: white; padding: 20px; border-radius: 12px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .team-point { font-size: 28px; font-weight: bold; color: var(--primary); }
+        .btn { background: #0F172A; color: white; border: none; padding: 15px; font-size: 18px; border-radius: 10px; cursor: pointer; font-weight: bold; width: 100%; margin-top: 20px; }
+        .qr-side { background: #F1F5F9; padding: 20px; border-radius: 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        .leaderboard-table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 15px; }
+        .leaderboard-table th, .leaderboard-table td { padding: 10px; text-align: left; border-bottom: 1px solid #E2E8F0; }
+        .rank-1 { background: #FEF3C7; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="grid-layout">
+        <div class="panel">
+            <div id="quizArea">
+                <div class="q-header">
+                    <h2 id="qNum" style="color: var(--primary);">คำถามข้อที่ 1/10</h2>
+                    <div class="timer-box" id="timerBox">⏱️ <span id="timeLeft">30</span> วินาที</div>
+                </div>
+                <div class="question-text" id="qText">กำลังโหลดโจทย์...</div>
+                <div class="options-grid">
+                    <div class="opt-card" id="optA">A) </div>
+                    <div class="opt-card" id="optB">B) </div>
+                    <div class="opt-card" id="optC">C) </div>
+                    <div class="opt-card" id="optD">D) </div>
+                </div>
+                <div style="margin-top: 25px; font-weight: bold; color: #475569;" id="responseCount">📥 ส่งคำตอบแล้ว: 0 คน</div>
+            </div>
+
+            <div id="endArea" style="display: none;">
+                <h2 style="color: var(--success); text-align: center; margin-bottom: 25px;">🏆 จบการแข่งขัน! ตารางคะแนนเดี่ยวสูงสุด 10 อันดับ</h2>
+                <table class="leaderboard-table">
+                    <thead><tr><th>อันดับ</th><th>ชื่อนักเรียน</th><th>กลุ่ม</th><th>คะแนนเดี่ยว</th></tr></thead>
+                    <tbody id="leaderboardBody"></tbody>
+                </table>
+            </div>
+
+            <div>
+                <div class="team-scores">
+                    <div class="team-card" style="border-top: 6px solid #3B82F6;"><strong>กลุ่ม 1</strong><div class="team-point" id="t1Score">0</div></div>
+                    <div class="team-card" style="border-top: 6px solid #10B981;"><strong>กลุ่ม 2</strong><div class="team-point" id="t2Score">0</div></div>
+                    <div class="team-card" style="border-top: 6px solid #F59E0B;"><strong>กลุ่ม 3</strong><div class="team-point" id="t3Score">0</div></div>
+                    <div class="team-card" style="border-top: 6px solid #EF4444;"><strong>กลุ่ม 4</strong><div class="team-point" id="t4Score">0</div></div>
+                </div>
+                <button class="btn" id="actionBtn" onclick="revealAnswer()">เฉลยคำตอบ</button>
+            </div>
+        </div>
+
+        <div class="qr-side">
+            <h3 style="margin-top: 10px;">📲 สแกนเพื่อเข้าเล่นเกม</h3>
+            <div id="qrcode"></div>
+            <p style="font-size: 13px; color: #64748B;">ให้นักเรียนเปิดมือถือสแกนคิวอาร์โค้ดนี้เพื่อเลือกกลุ่มและพิมพ์ชื่อเข้าร่วม</p>
+        </div>
+    </div>
+
+    <script>
+        // 🔹 เชื่อมต่อกับ Supabase ของคุณครูเรียบร้อยครับ
+        const SUPABASE_URL = "https://supabase.co";
+        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4c3hmbHBlZWd6cmJjb2JjdWdmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwMDQ4NDUsImV4cCI6MjA5ODU4MDg0NX0.whgD-rWFhOVLvJDI2jO4X_M-UeT_hek1Z6HWz-2XhQ8";
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        const questions = [
+            { q: "นักเรียนเลือกซื้อโทรศัพท์ โดยดูเฉพาะ RAM ความจุ และราคา ไม่สนใจสีเครื่อง", a: "C", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "ก่อนทํารายงาน นักเรียนแบ่งงานเป็น ค้นข้อมูล พิมพ์ ทำสไลด์ และนำเสนอ", a: "A", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนสังเกตว่ารถติดทุกวันช่วงเวลา 07.00–08.00 น. จึงออกจากบ้านเร็วขึ้น", a: "B", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนเขียนขั้นตอนการล้างมือ 7 ขั้นตอนเรียงลำดับตั้งแต่ต้นจนจบ", a: "D", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนเลือกซื้อกระเป๋า โดยสนใจเฉพาะขนาด ความแข็งแรง และราคา", a: "C", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนแบ่งการทำความสะอาดห้องเป็น กวาด ถู เช็ดโต๊ะ และทิ้งขยะ", a: "A", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนพบว่าทุกครั้งที่ฝนตก ถนนหน้าตลาดจะมีน้ำท่วม", a: "B", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนเรียงลำดับลูกศรในเกมเขาวงกต เพื่อพาตัวละครไปถึงเส้นชัย", a: "D", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนเลือกซื้อรองเท้าวิ่ง โดยดูเฉพาะขนาด น้ำหนัก และความนุ่มของพื้นรองเท้า", a: "C", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } },
+            { q: "นักเรียนแบ่งการจัดงานกีฬาสีเป็น ฝ่ายแข่งขัน ฝ่ายพิธีการ ฝ่ายอาหาร และฝ่ายประชาสัมพันธ์", a: "A", choices: { A: "Decomposition", B: "Pattern Recognition", C: "Abstraction", D: "Algorithm Design" } }
+        ];
+
+        let currentQuestionIndex = 0;
+        let gameState = "answering";
+        let countdownTimer;
+        let timeRemaining = 30;
+        let players = {};
+        let currentAnswers = {};
+
+        let currentUrl = window.location.href.replace('teacher.html', 'student.html');
+        new QRCode(document.getElementById("qrcode"), { text: currentUrl, width: 180, height: 180 });
+
+        const channel = supabase.channel('quiz-room', { config: { broadcast: { self: true } } });
+
+        channel
+        .on('broadcast', { event: 'student-join' }, ({ payload }) => {
+            if (!players[payload.id]) {
+                players[payload.id] = { name: payload.name, group: parseInt(payload.group), score: 0 };
+            }
+            sendRoomState();
+        })
+        .on('broadcast', { event: 'student-answer' }, ({ payload }) => {
+            if (gameState === "answering") {
+                currentAnswers[payload.id] = payload.answer;
+                document.getElementById("responseCount").innerText = `📥 ส่งคำตอบแล้ว: ${Object.keys(currentAnswers).length} คน`;
+            }
+        })
+        .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+                setTimeout(renderQuestion, 1000);
+            }
+        });
+
+        function renderQuestion() {
+            let q = questions[currentQuestionIndex];
+            document.getElementById("qNum").innerText = `คำถามข้อที่ ${currentQuestionIndex + 1} / 10`;
+            document.getElementById("qText").innerText = q.q;
+            document.getElementById("optA").innerText = `A) ${q.choices.A}`;
+            document.getElementById("optB").innerText = `B) ${q.choices.B}`;
+            document.getElementById("optC").innerText = `C) ${q.choices.C}`;
+            document.getElementById("optD").innerText = `D) ${q.choices.D}`;
+            
+            ["A","B","C","D"].forEach(letter => document.getElementById(`opt${letter}`).className = "opt-card");
+
+            gameState = "answering";
+            currentAnswers = {};
